@@ -15,6 +15,26 @@ const esc = s =>
         c
       ])
   );
+const safeExternalUrl = value => {
+  try {
+    const url = new URL(String(value || "").trim());
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+};
+const certificateLinkHtml = lesson => {
+  const url = safeExternalUrl(lesson.certificate_url);
+  return url
+    ? `<a class="secondary certificate-link" data-certificate-for="${
+        lesson.id
+      }" href="${esc(
+        url
+      )}" target="_blank" rel="noopener noreferrer" ${
+        lesson.completed ? "" : "hidden"
+      }>Certificate ↗</a>`
+    : "";
+};
 const formatDate = value =>
   value
     ? new Intl.DateTimeFormat(undefined, {
@@ -207,12 +227,14 @@ function openCourse(id) {
             .map(
               l =>
                 `<div class="lesson-row progress-lesson"><div><a href="${esc(
-                  l.url
+                  safeExternalUrl(l.url)
                 )}" target="_blank" rel="noopener noreferrer">${
                   l.sequence
                 }. ${esc(l.lesson_title)} ↗</a><p>${esc(
                   l.description || ""
-                )}</p></div><label class="completion-check"><input type="checkbox" data-progress-lesson="${
+                )}</p>${certificateLinkHtml(
+                  l
+                )}</div><label class="completion-check"><input type="checkbox" data-progress-lesson="${
                   l.id
                 }" ${
                   l.completed ? "checked" : ""
@@ -228,6 +250,12 @@ function openCourse(id) {
     "course-progress-modal"
   );
   if (c.lessons.length) {
+    $$("[data-progress-lesson]").forEach(box => {
+      box.onchange = () => {
+        const link = $(`[data-certificate-for="${box.dataset.progressLesson}"]`);
+        if (link) link.hidden = !box.checked;
+      };
+    });
     $("#courseProgressForm").onsubmit = async e => {
       e.preventDefault();
       const original = new Map(c.lessons.map(l => [l.id, l.completed])),
@@ -469,9 +497,11 @@ function lessonForm(l = {}) {
       l.id ? `[${l.id}] Edit lesson` : "New lesson"
     }</h2><form id="lessonForm"><label>Title<input id="lessonTitle" value="${esc(
       l.lesson_title || ""
-    )}" required></label><label>Video URL<input id="lessonUrl" type="url" value="${esc(
+    )}" required></label><label>Video URL<div class="url-field-row"><input id="lessonUrl" type="url" value="${esc(
       l.url || ""
-    )}" required></label><label>Description<textarea id="lessonDescription">${esc(
+    )}" required><a id="lessonUrlOpen" class="secondary url-open-button" target="_blank" rel="noopener noreferrer">Open</a></div></label><label>Certificate URL (optional)<div class="url-field-row"><input id="lessonCertificateUrl" type="url" value="${esc(
+      l.certificate_url || ""
+    )}"><a id="lessonCertificateUrlOpen" class="secondary url-open-button" target="_blank" rel="noopener noreferrer">Open</a></div></label><label>Description<textarea id="lessonDescription">${esc(
       l.description || ""
     )}</textarea></label>${
       l.id
@@ -487,6 +517,8 @@ function lessonForm(l = {}) {
       l.id ? "Save lesson" : "Create lesson"
     }</button></div></form>`
   );
+  bindUrlOpenButton("#lessonUrl", "#lessonUrlOpen");
+  bindUrlOpenButton("#lessonCertificateUrl", "#lessonCertificateUrlOpen");
   if (l.id)
     $("#deleteLessonModal").onclick = async () => {
       if (
@@ -508,6 +540,7 @@ function lessonForm(l = {}) {
     const data = {
       lesson_title: $("#lessonTitle").value.trim(),
       url: $("#lessonUrl").value.trim(),
+      certificate_url: $("#lessonCertificateUrl").value.trim() || null,
       description: $("#lessonDescription").value.trim() || null
     };
     l.id ? await api.updateLesson(l.id, data) : await api.createLesson(data);
@@ -516,6 +549,25 @@ function lessonForm(l = {}) {
     await loadCourses();
     toast("Lesson saved");
   };
+}
+
+function bindUrlOpenButton(inputSelector, linkSelector) {
+  const input = $(inputSelector),
+    link = $(linkSelector);
+  const sync = () => {
+    const url = safeExternalUrl(input.value);
+    if (url) {
+      link.href = url;
+      link.removeAttribute("aria-disabled");
+      link.tabIndex = 0;
+    } else {
+      link.removeAttribute("href");
+      link.setAttribute("aria-disabled", "true");
+      link.tabIndex = -1;
+    }
+  };
+  input.oninput = sync;
+  sync();
 }
 
 async function loadUsers() {

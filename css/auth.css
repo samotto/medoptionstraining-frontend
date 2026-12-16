@@ -588,6 +588,43 @@ nav .icon-btn:last-child:focus-visible::after {
   align-items: center;
 }
 
+.url-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.url-field-row input {
+  min-width: 0;
+}
+
+.url-open-button,
+.certificate-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.url-open-button {
+  min-height: 47px;
+  margin-top: 5px;
+  white-space: nowrap;
+}
+
+.url-open-button[aria-disabled="true"] {
+  opacity: .45;
+  pointer-events: none;
+}
+
+.certificate-link {
+  width: fit-content;
+  margin-top: 7px;
+  color: var(--navy) !important;
+  font-size: 13px;
+}
+
 .readonly-field {
   background: #f3f5f6;
   color: var(--muted);
