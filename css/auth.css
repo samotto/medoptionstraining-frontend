@@ -64,6 +64,16 @@ body .lesson-admin-row:hover {
   background: #000;
 }
 
+body.auth-pending {
+  background: #000;
+}
+
+body.auth-pending > header,
+body.auth-pending > main,
+body.auth-pending > #authOverlay {
+  visibility: hidden;
+}
+
 #authOverlay .modal.auth {
   padding: 22px 28px;
 }

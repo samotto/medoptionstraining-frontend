@@ -174,10 +174,12 @@ function confirmAction(title, message, actionLabel = "Delete") {
   });
 }
 function showAuth(error = "") {
+  document.body.classList.remove("auth-pending");
   $("#authOverlay").hidden = false;
   $("#authError").textContent = error;
 }
 function hideAuth() {
+  document.body.classList.remove("auth-pending");
   $("#authOverlay").hidden = true;
 }
 async function loadCourses() {
@@ -866,14 +868,12 @@ async function enter(user) {
   state.user = user;
   $("#resendVerification").hidden = true;
   $("#resendVerification").dataset.email = "";
-  hideAuth();
   $("#welcome").textContent = "My Training Courses";
   $("#adminNav").hidden = user.role !== "Admin";
   $("#userSettingsNav").hidden = false;
-  await Promise.all([
-    loadCourses(),
-    user.role === "Admin" ? loadLessons() : Promise.resolve()
-  ]);
+  await loadCourses();
+  await restoreRoute();
+  hideAuth();
 }
 $("#loginForm").onsubmit = async e => {
   e.preventDefault();
@@ -1032,6 +1032,7 @@ $("#logoutBtn").onclick = async () => {
   state.user = null;
   $("#adminNav").hidden = true;
   $("#userSettingsNav").hidden = true;
+  setRoute("training");
   showAuth();
 };
 $("#userSettingsNav").onclick = openUserSettings;
@@ -1039,24 +1040,50 @@ $("#closeDialog").onclick = closeDialog;
 $("#adminNewCourse").onclick = () => courseForm();
 $("#newLesson").onclick = () => lessonForm();
 $("#newUser").onclick = newUserForm;
-$("#coursesNav").onclick = () => {
+function setRoute(route) {
+  history.replaceState({}, "", `${location.pathname}${location.search}#${route}`);
+}
+function showTrainingView(updateRoute = true) {
   $("#coursesView").hidden = false;
   $("#adminView").hidden = true;
-};
-$("#adminNav").onclick = async () => {
+  if (updateRoute) setRoute("training");
+}
+function showAdminTab(tab, updateRoute = true) {
+  const selected = ["courses", "lessons", "users"].includes(tab)
+    ? tab
+    : "courses";
+  $$("[data-tab]").forEach(button =>
+    button.classList.toggle("active", button.dataset.tab === selected)
+  );
+  $("#adminCourses").hidden = selected !== "courses";
+  $("#adminLessons").hidden = selected !== "lessons";
+  $("#adminUsers").hidden = selected !== "users";
+  if (updateRoute) setRoute(`admin/${selected}`);
+}
+async function showAdminView(tab = "courses", updateRoute = true) {
+  if (state.user?.role !== "Admin") {
+    showTrainingView(updateRoute);
+    return;
+  }
   $("#coursesView").hidden = true;
   $("#adminView").hidden = false;
+  showAdminTab(tab, updateRoute);
   await Promise.all([loadUsers(), loadLessons()]);
-};
+}
+async function restoreRoute() {
+  const [view, tab] = location.hash.replace(/^#/, "").split("/");
+  if (view === "admin" && state.user?.role === "Admin")
+    await showAdminView(tab, false);
+  else showTrainingView(view !== "training");
+}
+$("#coursesNav").onclick = () => showTrainingView();
+$("#adminNav").onclick = () => showAdminView();
 $$("[data-tab]").forEach(
-  b =>
-    (b.onclick = () => {
-      $$("[data-tab]").forEach(x => x.classList.toggle("active", x === b));
-      $("#adminCourses").hidden = b.dataset.tab !== "courses";
-      $("#adminLessons").hidden = b.dataset.tab !== "lessons";
-      $("#adminUsers").hidden = b.dataset.tab !== "users";
-    })
+  button => (button.onclick = () => showAdminTab(button.dataset.tab))
 );
+window.onhashchange = () => {
+  if (state.user) restoreRoute();
+};
 (async () => {
   const params = new URLSearchParams(location.search),
     token = params.get("verify_token"),
