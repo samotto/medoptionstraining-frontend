@@ -655,7 +655,7 @@ function newUserForm() {
         await api.assign(createdUser.id, courseId);
       closeDialog();
       await loadUsers();
-      toast("User created and courses assigned");
+      toast("User created");
     } catch (x) {
       if (createdUser) {
         error.textContent = `${createdUser.name} was created, but one or more courses could not be assigned. Open the user to review assignments. ${x.message}`;
