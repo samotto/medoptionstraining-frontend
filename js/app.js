@@ -611,7 +611,7 @@ async function editUserAssignmentsWithLessons(userId) {
 }
 function newUserForm() {
   dialog(
-    `<h2>New user</h2><form id="newUserForm" autocomplete="off"><div class="tabs user-modal-tabs"><button type="button" class="active" data-user-tab="details">User Details</button><button type="button" data-user-tab="courses">Course Assignments</button></div><section class="user-tab-panel" data-user-panel="details"><label>Name<input id="newUserName" autocomplete="off" required maxlength="120"></label><label>Email<input id="newUserEmail" type="email" autocomplete="off" required></label><label>Role<select id="newUserRole"><option value="Basic">Basic</option><option value="Admin">Admin</option></select></label><label>Password<input id="newUserPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label><label>Confirm password<input id="newUserConfirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label></section><section class="user-tab-panel" data-user-panel="courses" hidden><div class="course-checklist"><h3>Assign courses</h3>${
+    `<h2>New user</h2><form id="newUserForm" autocomplete="off"><div class="tabs user-modal-tabs"><button type="button" class="active" data-user-tab="details">User Details</button><button type="button" data-user-tab="courses">Course Assignments</button></div><section class="user-tab-panel" data-user-panel="details"><label>Name<input id="newUserName" autocomplete="off" required maxlength="120"></label><label>Email<input id="newUserEmail" type="email" autocomplete="off" required></label><label>Role<select id="newUserRole"><option value="Basic">Basic</option><option value="Admin">Admin</option></select></label><label>Password (optional)<input id="newUserPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72"></label><label>Confirm password (optional)<input id="newUserConfirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72"></label><p class="hint">Leave the password blank to let the user set it with Reset Password on the login screen.</p></section><section class="user-tab-panel" data-user-panel="courses" hidden><div class="course-checklist"><h3>Assign courses</h3>${
       state.courses.length
         ? state.courses
             .map(
@@ -648,7 +648,7 @@ function newUserForm() {
       createdUser = await api.createUser({
         name: $("#newUserName").value.trim(),
         email: $("#newUserEmail").value.trim(),
-        password,
+        password: password || null,
         role: $("#newUserRole").value
       });
       for (const courseId of courseIds)
