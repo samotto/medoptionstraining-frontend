@@ -54,6 +54,7 @@ const formatDateTime = value =>
       }).format(new Date(value))
     : "Not completed";
 function toast(message) {
+  if (message === sessionExpiredMessage && !state.user) return;
   const el = $("#toast");
   el.textContent = message;
   el.classList.add("show");
@@ -182,14 +183,47 @@ function hideAuth() {
   document.body.classList.remove("auth-pending");
   $("#authOverlay").hidden = true;
 }
+const sessionExpiredMessage = "Your session expired. Please log in again.";
+function clearSession(message = "") {
+  state.user = null;
+  state.courses = [];
+  state.assignedCourses = [];
+  state.lessons = [];
+  state.users = [];
+  $("#adminNav").hidden = true;
+  $("#userSettingsNav").hidden = true;
+  $("#confirmOverlay").hidden = true;
+  closeDialog();
+  for (const selector of ["#courseGrid", "#adminCourseList", "#lessonList", "#userList"]) {
+    $(selector).replaceChildren();
+  }
+  $("#loginForm").reset();
+  $("#authNotice").hidden = true;
+  $("#resendVerification").hidden = true;
+  $("#resendVerification").dataset.email = "";
+  $("#toast").classList.remove("show");
+  showLoginPanel();
+  setRoute("training");
+  showAuth(message);
+}
+window.addEventListener("session-expired", () => {
+  if (state.user) clearSession(sessionExpiredMessage);
+});
 async function loadCourses() {
-  if (state.user.role === "Admin") {
-    [state.courses, state.assignedCourses] = await Promise.all([
+  const user = state.user;
+  if (!user) return;
+  if (user.role === "Admin") {
+    const [courses, assignedCourses] = await Promise.all([
       api.courses(),
-      api.userCourses(state.user.id)
+      api.userCourses(user.id)
     ]);
+    if (state.user !== user) return;
+    state.courses = courses;
+    state.assignedCourses = assignedCourses;
   } else {
-    state.assignedCourses = await api.userCourses(state.user.id);
+    const assignedCourses = await api.userCourses(user.id);
+    if (state.user !== user) return;
+    state.assignedCourses = assignedCourses;
     state.courses = state.assignedCourses;
   }
   renderCourses();
@@ -220,6 +254,7 @@ function renderCourses() {
 }
 function openCourse(id) {
   const c = state.assignedCourses.find(x => x.id === id);
+  if (!c) return;
   dialog(
     `<h2>${esc(c.course_title)}</h2><p>${esc(
       c.description || ""
@@ -431,7 +466,8 @@ function courseEditor(id, activeTab = "details") {
       await loadCourses();
       toast("Course saved");
     } catch (x) {
-      $("#courseEditorError").textContent = x.message;
+      const error = $("#courseEditorError");
+      if (error) error.textContent = x.message;
     }
   };
   $("#deleteCourse").onclick = async () => {
@@ -466,7 +502,10 @@ function courseEditor(id, activeTab = "details") {
 }
 
 async function loadLessons() {
-  state.lessons = await api.lessons();
+  const user = state.user;
+  const lessons = await api.lessons();
+  if (!user || state.user !== user) return;
+  state.lessons = lessons;
   $("#lessonList").innerHTML = state.lessons
     .map(
       l =>
@@ -573,10 +612,12 @@ function bindUrlOpenButton(inputSelector, linkSelector) {
 }
 
 async function loadUsers() {
-  state.users = await api.users();
+  const currentUser = state.user;
+  const users = await api.users();
+  if (!currentUser || state.user !== currentUser) return;
   const courseProgress = new Map(
     await Promise.all(
-      state.users.map(async user => {
+      users.map(async user => {
         const assigned = await api.userCourses(user.id);
         return [
           user.id,
@@ -592,6 +633,8 @@ async function loadUsers() {
       })
     )
   );
+  if (state.user !== currentUser) return;
+  state.users = users;
   $("#userList").innerHTML = state.users
     .map(u => {
       const progress = courseProgress.get(u.id),
@@ -784,7 +827,8 @@ async function editUserAssignments(userId) {
         await loadUsers();
         toast("User deleted");
       } catch (x) {
-        $("#userEditError").textContent = x.message;
+        const error = $("#userEditError");
+        if (error) error.textContent = x.message;
       }
     }
   };
@@ -871,18 +915,18 @@ async function enter(user) {
   $("#welcome").textContent = "My Training Courses";
   $("#adminNav").hidden = user.role !== "Admin";
   $("#userSettingsNav").hidden = false;
-  await loadCourses();
   await restoreRoute();
-  hideAuth();
+  if (state.user === user) hideAuth();
 }
 $("#loginForm").onsubmit = async e => {
   e.preventDefault();
+  $("#authError").textContent = "";
   try {
     await enter(
       await api.login($("#loginEmail").value, $("#loginPassword").value)
     );
   } catch (x) {
-    showAuth(x.message);
+    if ($("#authError").textContent !== sessionExpiredMessage) showAuth(x.message);
     if (x.status === 403) {
       $("#resendVerification").dataset.email = $("#loginEmail").value.trim();
       $("#resendVerification").hidden = false;
@@ -1028,12 +1072,12 @@ $("#signupTab").onclick = () => {
   $("#loginTab").classList.remove("active");
 };
 $("#logoutBtn").onclick = async () => {
-  await api.logout();
-  state.user = null;
-  $("#adminNav").hidden = true;
-  $("#userSettingsNav").hidden = true;
-  setRoute("training");
-  showAuth();
+  try {
+    await api.logout();
+    clearSession();
+  } catch (error) {
+    toast(error.message);
+  }
 };
 $("#userSettingsNav").onclick = openUserSettings;
 $("#closeDialog").onclick = closeDialog;
@@ -1043,10 +1087,11 @@ $("#newUser").onclick = newUserForm;
 function setRoute(route) {
   history.replaceState({}, "", `${location.pathname}${location.search}#${route}`);
 }
-function showTrainingView(updateRoute = true) {
+async function showTrainingView(updateRoute = true) {
   $("#coursesView").hidden = false;
   $("#adminView").hidden = true;
   if (updateRoute) setRoute("training");
+  await loadCourses();
 }
 function showAdminTab(tab, updateRoute = true) {
   const selected = ["courses", "lessons", "users"].includes(tab)
@@ -1062,28 +1107,34 @@ function showAdminTab(tab, updateRoute = true) {
 }
 async function showAdminView(tab = "courses", updateRoute = true) {
   if (state.user?.role !== "Admin") {
-    showTrainingView(updateRoute);
+    await showTrainingView(updateRoute);
     return;
   }
   $("#coursesView").hidden = true;
   $("#adminView").hidden = false;
   showAdminTab(tab, updateRoute);
-  await Promise.all([loadUsers(), loadLessons()]);
+  await Promise.all([loadCourses(), loadUsers(), loadLessons()]);
 }
 async function restoreRoute() {
   const [view, tab] = location.hash.replace(/^#/, "").split("/");
   if (view === "admin" && state.user?.role === "Admin")
     await showAdminView(tab, false);
-  else showTrainingView(view !== "training");
+  else await showTrainingView(view !== "training");
 }
-$("#coursesNav").onclick = () => showTrainingView();
-$("#adminNav").onclick = () => showAdminView();
+function reportRefreshError(error) {
+  if (state.user) toast(`Unable to refresh data. ${error.message}`);
+}
+$("#coursesNav").onclick = () => showTrainingView().catch(reportRefreshError);
+$("#adminNav").onclick = () => showAdminView().catch(reportRefreshError);
 $$("[data-tab]").forEach(
-  button => (button.onclick = () => showAdminTab(button.dataset.tab))
+  button => (button.onclick = () => showAdminView(button.dataset.tab).catch(reportRefreshError))
 );
 window.onhashchange = () => {
-  if (state.user) restoreRoute();
+  if (state.user) restoreRoute().catch(reportRefreshError);
 };
+window.addEventListener("pageshow", event => {
+  if (event.persisted && state.user) restoreRoute().catch(reportRefreshError);
+});
 (async () => {
   const params = new URLSearchParams(location.search),
     token = params.get("verify_token"),
@@ -1110,7 +1161,9 @@ window.onhashchange = () => {
       return;
     }
     await enter(await api.me());
-  } catch {
-    showAuth();
+  } catch (error) {
+    if (state.user) clearSession(error.message);
+    else if ($("#authError").textContent !== sessionExpiredMessage)
+      showAuth(error.status === 401 ? "" : error.message);
   }
 })();

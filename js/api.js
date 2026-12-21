@@ -9,6 +9,7 @@
     try {
       const response = await fetch(`${config.API_BASE_URL}${path}`, {
         credentials: "include",
+        cache: "no-store",
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
@@ -25,6 +26,10 @@
           body?.detail || `Request failed (${response.status})`
         );
         error.status = response.status;
+        if (response.status === 401 && (!path.startsWith("/auth/") || path === "/auth/me")) {
+          error.message = "Your session expired. Please log in again.";
+          window.dispatchEvent(new Event("session-expired"));
+        }
         throw error;
       }
       return body;
